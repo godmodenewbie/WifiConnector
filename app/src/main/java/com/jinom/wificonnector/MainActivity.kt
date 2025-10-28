@@ -3,8 +3,8 @@ package com.jinom.wificonnector
 import android.Manifest
 import android.content.Intent
 import android.net.ConnectivityManager
-import android.net.wifi.WifiManager // <- PASTIKAN IMPORT INI ADA
-import android.net.wifi.WifiNetworkSuggestion // <- IMPORT BARU
+import android.net.wifi.WifiManager
+import android.net.wifi.WifiNetworkSuggestion
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -21,6 +21,7 @@ import com.jinom.wificonnector.databinding.ActivityMainBinding
 import kotlinx.coroutines.launch
 import android.content.Context
 import android.content.pm.PackageManager
+import kotlinx.coroutines.delay
 
 class MainActivity : AppCompatActivity() {
 
@@ -28,14 +29,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var ssidAdapter: SsidAdapter
     private lateinit var wifiConnectionMonitor: WifiConnectionMonitor
     private lateinit var wifiScanner: WifiScanner
-    private lateinit var wifiManager: WifiManager // <- UBAH: Dari ConnectivityManager ke WifiManager
+    private lateinit var wifiManager: WifiManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        // UBAH: Kita butuh WifiManager untuk suggestion
         wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
 
         ssidAdapter = SsidAdapter(this::onSsidClicked)
@@ -44,13 +44,11 @@ class MainActivity : AppCompatActivity() {
             adapter = ssidAdapter
         }
 
-        // Inisialisasi komponen kita
         wifiConnectionMonitor = WifiConnectionMonitor(this)
         wifiScanner = WifiScanner(this)
 
         requestPermissions()
 
-        // --- ALUR 1 & 2 (Tidak ada perubahan di sini) ---
         lifecycleScope.launch {
             wifiConnectionMonitor.connectionState.collect { state ->
                 when (state) {
@@ -94,10 +92,6 @@ class MainActivity : AppCompatActivity() {
         wifiConnectionMonitor.stop()
     }
 
-    // =====================================================================//
-    // =================== PERUBAHAN UTAMA DIMULAI DI SINI ===================//
-    // =====================================================================//
-
     private fun onSsidClicked(ssid: String) {
         // Tampilkan dialog untuk meminta password.
         val dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_password, null)
@@ -112,6 +106,11 @@ class MainActivity : AppCompatActivity() {
                 if (password.isNotEmpty()) {
                     // Panggil fungsi baru untuk menyarankan jaringan
                     suggestWifiNetwork(ssid, password)
+                    lifecycleScope.launch {
+                        delay(1000) // Tunggu 1 detik
+                        Log.d("PostConnectScan", "Memicu pemindaian setelah mencoba menyimpan jaringan.")
+                        wifiScanner.startScan()
+                    }
                 } else {
                     Toast.makeText(this, "Password tidak boleh kosong", Toast.LENGTH_SHORT).show()
                 }
@@ -148,11 +147,13 @@ class MainActivity : AppCompatActivity() {
                 suggestionBuilder.setPriority(1)
                 Toast.makeText(this, "Izin lokasi tidak ada, menggunakan prioritas default.", Toast.LENGTH_SHORT).show()
             }
-            Toast.makeText(this, "Membuka Pengaturan Wi-Fi...", Toast.LENGTH_SHORT).show()
+        /**    Toast.makeText(this, "Membuka Pengaturan Wi-Fi...", Toast.LENGTH_SHORT).show()
             val intent = Intent(Settings.ACTION_WIFI_SETTINGS)
             startActivity(intent)
+        */
             val suggestion = suggestionBuilder.build()
             val suggestions = listOf(suggestion)
+
 
             // --- LANGKAH 3: (DEBUGGING) Hapus saran lama dari aplikasi ini sebelum menambahkan yang baru ---
             // Ini mencegah saran "macet" dan memastikan saran baru selalu dipertimbangkan.
